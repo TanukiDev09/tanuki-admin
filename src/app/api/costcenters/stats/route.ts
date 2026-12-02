@@ -7,7 +7,7 @@ import Book from '@/models/Book';
 import Invoice from '@/models/Invoice';
 import { requirePermission } from '@/lib/apiPermissions';
 import { ModuleName, PermissionAction } from '@/types/permission';
-import { add, subtract, toNumber } from '@/lib/math';
+import { add, subtract, toNumber, type DecimalValue } from '@/lib/math';
 import {
   INCOME_TYPES,
   TRANSFER_TYPES,
@@ -289,7 +289,10 @@ export async function GET(request: NextRequest) {
       }
     }
     const unitsMap = new Map<string, number>(
-      unitsByCenter.map((u: { _id: string; units: number }) => [u._id, u.units])
+      unitsByCenter.map((u: { _id: string; units: DecimalValue }) => [
+        u._id,
+        toNumber(u.units),
+      ])
     );
 
     const formattedCCStats = costCenters.map((cc) => {
