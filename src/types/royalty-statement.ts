@@ -1,4 +1,5 @@
 import { Document } from 'mongoose';
+import { BalanceFavor } from './royalty';
 
 export interface IRoyaltyStatementLine {
   invoiceId: string;
@@ -38,7 +39,7 @@ export interface IRoyaltyStatement extends Document {
   totalRoyalties: number;
   netSettlement: number;
   carryoverToNext: number;
-  balanceInFavorOf: 'author' | 'editorial';
+  balanceInFavorOf: BalanceFavor;
   status: RoyaltyStatementStatus;
   paidAmount: number;
   currency: string;

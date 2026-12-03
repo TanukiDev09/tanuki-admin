@@ -100,6 +100,29 @@ describe('computeRoyaltyLines', () => {
     expect(res.lines).toHaveLength(0);
     expect(res.totalRoyalties).toBe(0);
   });
+
+  it('suma totalCopies como número aunque quantity venga como Decimal128 (datos históricos mixtos int/decimal)', async () => {
+    // `items.quantity` tiene tipos BSON mixtos en producción: el $sum de Mongo
+    // puede devolver un Decimal128 en vez de un number nativo. Un objeto así,
+    // sumado con `+=` en vez de normalizarlo, degenera en concatenación de
+    // strings (p.ej. "04" en lugar de 4). Ver caso real: Juan Camilo Orjuela.
+    const decimal128Like = (n: number) => ({ toString: () => String(n) });
+    aggregateMock.mockResolvedValue([
+      aggRow({ quantity: decimal128Like(4) }),
+      aggRow({
+        _id: { toString: () => 'inv-2' },
+        quantity: decimal128Like(12),
+        totalInvoiced: 660000,
+      }),
+    ]);
+
+    const res = await computeRoyaltyLines(BOOK_ID, PERIOD_START, PERIOD_END, 8);
+
+    expect(res.totalCopies).toBe(16);
+    expect(typeof res.totalCopies).toBe('number');
+    expect(res.lines[0].quantity).toBe(4);
+    expect(res.lines[1].quantity).toBe(12);
+  });
 });
 
 describe('buildCreatorComputation', () => {

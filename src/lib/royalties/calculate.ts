@@ -70,23 +70,27 @@ export async function computeRoyaltyLines(
   let totalRoyaltiesStr = '0';
 
   const lines: IRoyaltyLine[] = agg.map((row) => {
+    // `items.quantity` tiene tipos BSON mixtos en datos históricos (int y
+    // Decimal128): el $sum de la agregación puede devolver un Decimal128, que
+    // NO es un number de JS. Normalizar con toNumber() antes de acumular con
+    // `+=`, o el acumulador degenera en concatenación de strings (ver
+    // ejemplares-vendidos-produccion).
+    const quantity = toNumber(row.quantity);
     const totalInvoiced = row.totalInvoiced;
     const royalty = toNumber(
       divide(multiply(totalInvoiced, royaltyPercentage), 100)
     );
     const pvp =
-      row.quantity > 0
-        ? toNumber(divide(totalInvoiced, row.quantity))
-        : row.maxUnitPrice;
+      quantity > 0 ? toNumber(divide(totalInvoiced, quantity)) : row.maxUnitPrice;
 
-    totalCopies += row.quantity;
+    totalCopies += quantity;
     totalInvoicedStr = add(totalInvoicedStr, totalInvoiced);
     totalRoyaltiesStr = add(totalRoyaltiesStr, royalty);
 
     return {
       invoiceId: row._id.toString(),
       invoiceNumber: row.invoiceNumber,
-      quantity: row.quantity,
+      quantity,
       pvp,
       date: row.date,
       totalInvoiced,

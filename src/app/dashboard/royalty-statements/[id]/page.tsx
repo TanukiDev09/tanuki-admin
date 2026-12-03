@@ -41,7 +41,7 @@ interface RoyaltyStatementDetail {
   totalRoyalties: number;
   netSettlement: number;
   carryoverToNext: number;
-  balanceInFavorOf: 'author' | 'editorial';
+  balanceInFavorOf: 'author' | 'publisher' | 'none';
   status: 'draft' | 'approved' | 'paid';
   paidAmount: number;
   currency: string;
