@@ -58,7 +58,7 @@ const RoyaltyStatementSchema: Schema = new Schema(
     carryoverToNext: { type: Schema.Types.Decimal128, default: 0 },
     balanceInFavorOf: {
       type: String,
-      enum: ['author', 'editorial'],
+      enum: ['author', 'publisher', 'none'],
     },
     status: {
       type: String,
