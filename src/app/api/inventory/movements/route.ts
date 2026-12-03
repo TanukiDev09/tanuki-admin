@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import { requirePermission } from '@/lib/apiPermissions';
 import { ModuleName, PermissionAction } from '@/types/permission';
 import dbConnect from '@/lib/mongodb';
@@ -359,6 +360,22 @@ export async function POST(request: NextRequest) {
   }
 }
 
+// Rango de fechas del filtro; el fin incluye todo el día.
+function buildDateRange(
+  startDate: string | null,
+  endDate: string | null
+): { $gte?: Date; $lte?: Date } | null {
+  if (!startDate && !endDate) return null;
+  const range: { $gte?: Date; $lte?: Date } = {};
+  if (startDate) range.$gte = new Date(startDate);
+  if (endDate) {
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+    range.$lte = end;
+  }
+  return range;
+}
+
 export async function GET(request: NextRequest) {
   const permissionError = await requirePermission(
     request,
@@ -370,46 +387,80 @@ export async function GET(request: NextRequest) {
   try {
     await dbConnect();
     const { searchParams } = new URL(request.url);
+    const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '10');
+    const skip = (page - 1) * limit;
+
     const type = searchParams.get('type');
     const warehouseId = searchParams.get('warehouseId');
+    const bookId = searchParams.get('bookId');
+    const startDate = searchParams.get('startDate');
+    const endDate = searchParams.get('endDate');
 
-    const query: Record<string, unknown> = {};
+    interface MovementQuery {
+      type?: string;
+      $or?: Array<Record<string, string>>;
+      date?: { $gte?: Date; $lte?: Date };
+      'items.bookId'?: string;
+    }
+    const query: MovementQuery = {};
+
+    if (bookId && mongoose.Types.ObjectId.isValid(bookId)) {
+      query['items.bookId'] = bookId;
+    }
+
     if (type && type !== 'ALL') {
       query.type = type;
     }
-    if (warehouseId) {
+
+    if (warehouseId && warehouseId !== 'ALL') {
       query.$or = [
         { fromWarehouseId: warehouseId },
         { toWarehouseId: warehouseId },
       ];
     }
 
-    const movements = await InventoryMovement.find(query)
-      .sort({ date: -1 })
-      .limit(limit)
-      .populate({
-        path: 'fromWarehouseId',
-        select: 'name type address city pointOfSaleId',
-        populate: {
-          path: 'pointOfSaleId',
-          select:
-            'name identificationType identificationNumber address city discountPercentage',
-        },
-      })
-      .populate({
-        path: 'toWarehouseId',
-        select: 'name type address city pointOfSaleId',
-        populate: {
-          path: 'pointOfSaleId',
-          select:
-            'name identificationType identificationNumber address city discountPercentage',
-        },
-      })
-      .populate('items.bookId', 'title isbn price')
-      .populate('createdBy', 'name');
+    const dateRange = buildDateRange(startDate, endDate);
+    if (dateRange) query.date = dateRange;
 
-    return NextResponse.json({ success: true, data: movements });
+    const [movements, total] = await Promise.all([
+      InventoryMovement.find(query)
+        .sort({ date: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate({
+          path: 'fromWarehouseId',
+          select: 'name type address city pointOfSaleId',
+          populate: {
+            path: 'pointOfSaleId',
+            select:
+              'name identificationType identificationNumber address city discountPercentage',
+          },
+        })
+        .populate({
+          path: 'toWarehouseId',
+          select: 'name type address city pointOfSaleId',
+          populate: {
+            path: 'pointOfSaleId',
+            select:
+              'name identificationType identificationNumber address city discountPercentage',
+          },
+        })
+        .populate('items.bookId', 'title isbn price')
+        .populate('createdBy', 'name'),
+      InventoryMovement.countDocuments(query),
+    ]);
+
+    return NextResponse.json({
+      success: true,
+      data: movements,
+      meta: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
   } catch (error) {
     console.error('Error fetching inventory movements:', error);
     return NextResponse.json(

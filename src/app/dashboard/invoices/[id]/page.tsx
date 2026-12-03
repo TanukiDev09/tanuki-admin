@@ -35,14 +35,16 @@ interface Invoice {
   customerName: string;
   customerTaxId?: string;
   status: string;
-  costCenters?: Array<{ _id: string; name: string; code: string }>;
+  // Embedded repartition summary (legacy XML imports only); code is an
+  // array because a portion can be split across several cost centers.
+  costCenters?: Array<{ code: string[]; amount: number }>;
   items: Array<{
     type: 'libro' | 'servicio';
     description: string;
     quantity: number;
     unitPrice: number;
     total: number;
-    costCenter: string;
+    costCenter: string[];
   }>;
   subtotal: number;
   tax: number;
@@ -146,7 +148,12 @@ export default function InvoiceDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm('¿Está seguro de que desea eliminar esta factura? Esta acción no se puede deshacer.')) return;
+    if (
+      !window.confirm(
+        '¿Está seguro de que desea eliminar esta factura? Esta acción no se puede deshacer.'
+      )
+    )
+      return;
 
     try {
       const res = await fetch(`/api/invoices/${id}`, {
@@ -232,7 +239,9 @@ export default function InvoiceDetailPage() {
                 variant={invoice.status === 'Paid' ? 'default' : 'outline'}
                 className="invoice-detail__status-badge"
               >
-                {invoice.status === 'Unchecked' ? 'Sin comprobar' : invoice.status}
+                {invoice.status === 'Unchecked'
+                  ? 'Sin comprobar'
+                  : invoice.status}
               </Badge>
             </CardHeader>
             <CardContent>
@@ -254,13 +263,14 @@ export default function InvoiceDetailPage() {
                   </h4>
                   {invoice.costCenters && invoice.costCenters.length > 0 ? (
                     <div className="invoice-detail__cost-centers">
-                      {invoice.costCenters.map((cc) => (
+                      {invoice.costCenters.map((cc, idx) => (
                         <Badge
-                          key={cc._id}
+                          key={idx}
                           variant="secondary"
                           style={{ fontSize: '10px' }}
                         >
-                          {cc.code} - {cc.name}
+                          {cc.code.join(', ')} -{' '}
+                          {formatCurrency(cc.amount, 'COP')}
                         </Badge>
                       ))}
                     </div>
@@ -317,7 +327,7 @@ export default function InvoiceDetailPage() {
                             variant="outline"
                             className="text-[10px] font-mono"
                           >
-                            {item.costCenter}
+                            {item.costCenter.join(', ')}
                           </Badge>
                         </td>
                         <td className="invoice-detail__table-td--right">
