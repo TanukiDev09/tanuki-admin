@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "tanuki-admin": {
+      "type": "http",
+      "url": "https://tanuki-admin.vercel.app/api/mcp"
+    }
+  }
+}

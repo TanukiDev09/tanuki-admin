@@ -1,0 +1,14 @@
+{
+  "name": "tanuki-libros",
+  "owner": {
+    "name": "Tanuki Libros"
+  },
+  "description": "Plugins de Tanuki Libros para Claude.",
+  "plugins": [
+    {
+      "name": "tanuki-finanzas",
+      "source": "./claude-plugin/tanuki-finanzas",
+      "description": "Consulta de solo lectura a Tanuki Admin desde la versión web."
+    }
+  ]
+}
