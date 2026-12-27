@@ -62,6 +62,22 @@ function hasId(message: JsonRpcRequest): boolean {
   return message.id !== undefined && message.id !== null;
 }
 
+function hasValidId(message: JsonRpcRequest): boolean {
+  return (
+    typeof message.id === 'string' ||
+    (typeof message.id === 'number' && Number.isFinite(message.id))
+  );
+}
+
+function hasValidParams(message: JsonRpcRequest): boolean {
+  return (
+    message.params === undefined ||
+    (typeof message.params === 'object' &&
+      message.params !== null &&
+      !Array.isArray(message.params))
+  );
+}
+
 async function handleToolsCall(
   id: string | number | null,
   params: Record<string, unknown>,
@@ -119,6 +135,20 @@ export async function handleMessage(
         );
   }
   if (!hasId(message)) return null;
+  if (!hasValidId(message)) {
+    return rpcError(
+      null,
+      RPC_ERRORS.invalidRequest,
+      'Identificador no válido.'
+    );
+  }
+  if (!hasValidParams(message)) {
+    return rpcError(
+      message.id as string | number,
+      RPC_ERRORS.invalidParams,
+      'Los parámetros deben ser un objeto.'
+    );
+  }
 
   const id = message.id as string | number;
   const params = message.params ?? {};

@@ -1,6 +1,10 @@
 import dbConnect from '@/lib/mongodb';
 import User from '@/models/User';
-import { hashPassword, verifyPassword } from '@/lib/auth';
+import {
+  hashPassword,
+  validatePasswordStrength,
+  verifyPassword,
+} from '@/lib/auth';
 import { MCP_SCOPE } from './config';
 import { matchesRedirectUri, parseClientId, RegisteredClient } from './clients';
 import { getResource, isValidCodeChallenge } from './crypto';
@@ -96,6 +100,20 @@ export type LoginResult =
 
 const BAD_CREDENTIALS = 'Correo o contraseña incorrectos.';
 
+/**
+ * El usuario de Claude abre la lectura de todas las cifras, así que se le
+ * exige una contraseña más larga que al resto. Solo se comprueba después de
+ * verificar la contraseña, para no dar pistas a quien la esté adivinando.
+ */
+export const MIN_CONNECT_PASSWORD_LENGTH = 12;
+
+function isStrongEnough(password: string): boolean {
+  return (
+    password.length >= MIN_CONNECT_PASSWORD_LENGTH &&
+    validatePasswordStrength(password).length === 0
+  );
+}
+
 let dummyHashPromise: Promise<string> | null = null;
 
 /** Compara contra un hash de relleno para que no se note por el tiempo si el correo existe. */
@@ -120,6 +138,13 @@ export async function checkConnectLogin(
 
   const valid = await verifyPassword(password, user.password);
   if (!valid) return { ok: false, message: BAD_CREDENTIALS };
+
+  if (!isStrongEnough(password)) {
+    return {
+      ok: false,
+      message: `La contraseña de este usuario es demasiado débil para conectar a Claude. Cámbiala en Tanuki Admin por una de al menos ${MIN_CONNECT_PASSWORD_LENGTH} caracteres con mayúsculas, minúsculas y números.`,
+    };
+  }
 
   if (!isConnectableUser(user)) {
     return {

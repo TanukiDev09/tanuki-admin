@@ -64,6 +64,14 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Pantalla «Conectar» del conector de Claude: nunca dentro de otra página.
+      {
+        source: '/oauth/:path*',
+        headers: [
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
     ];
   },
 };

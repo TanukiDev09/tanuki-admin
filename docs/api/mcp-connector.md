@@ -51,11 +51,25 @@ herramienta, apúntala solo a una ruta GET que no escriba en la base.
   viejo (pasado un margen de 60 s), la sesión entera se revoca.
 - `/api/mcp` rechaza la cookie de sesión del navegador, las peticiones con
   `Origin` de otro sitio, los lotes y los cuerpos de más de 64 KB.
-- Intentos de inicio de sesión: límite por IP (10/min) y por correo (10 fallos
-  en 15 min). Ambos viven en memoria de cada instancia, como
-  `src/lib/rate-limit.ts`.
+- **Intentos de inicio de sesión:** límite por IP (10/min, en memoria de cada
+  instancia) y por correo (10 fallos en 15 min). El límite por correo se guarda
+  en la base (colección `oauth_login_failures`, correo como HMAC, borrado
+  automático a los 15 min), así que vale para todas las instancias de Vercel.
+- **Contraseña fuerte:** el usuario de Claude necesita una contraseña de al
+  menos 12 caracteres con mayúsculas, minúsculas y números. Se comprueba solo
+  después de verificarla, para no dar pistas a quien la esté adivinando.
+- **Búsquedas literales:** los filtros `search` que las rutas usan como
+  expresión regular (movimientos, facturas, libros) se escapan, así que no se
+  puede inyectar un patrón que tumbe la base (ReDoS).
+- **Errores sin detalles:** Claude nunca recibe el cuerpo de un error interno
+  (mensajes de la base o del servidor), solo un texto genérico.
+- **Registros:** los inicios de sesión fallidos, los bloqueos y las sesiones
+  revocadas por reutilización quedan en los registros del servidor con el
+  correo enmascarado y sin contraseñas, códigos ni tokens.
 - La pantalla «Conectar» no ejecuta scripts, no se puede incrustar en otra
-  página (`frame-ancestors 'none'`) y escapa todo lo que recibe.
+  página (`frame-ancestors 'none'` y `X-Frame-Options: DENY`), no aparece en
+  buscadores y escapa todo lo que recibe. Ninguna ruta del conector habilita
+  CORS.
 
 **Riesgo que queda:** alguien podría mandarle a quien tenga la contraseña del
 usuario de Claude un enlace de «Conectar» que empezó desde su propia cuenta de
@@ -77,8 +91,21 @@ desactivar el usuario `viewer` en Tanuki Admin (corta todas sus sesiones).
 
 ## Pruebas
 
-`npx jest src/lib/mcp` cubre el recorrido completo y los ataques:
-direcciones de retorno ajenas, PKCE ausente o equivocado, código reutilizado,
-renovación reutilizada, tokens alterados o de la app, cookie del navegador,
-filtros fuera de lista, usuarios admin o inactivos, límite de intentos e
-inyección de HTML.
+`npx jest src/lib/mcp` (145 pruebas) cubre el recorrido completo y los
+ataques, en `__tests__/flow.test.ts` y `__tests__/security.test.ts`:
+
+- **OAuth:** registro con direcciones o tipos no permitidos, client_id de otro
+  dominio, flujo implícito, códigos vencidos, alterados, reutilizados, sin
+  PKCE o con otra dirección de retorno, tokens vencidos, con otro permiso, de
+  otra sesión o de la app, token en la dirección, renovación de otro cliente,
+  reutilizada o vencida, revocación.
+- **Permisos y solo lectura:** usuarios admin, «user», inactivos, borrados o
+  con contraseña débil; las herramientas solo importan funciones GET y esas
+  funciones no escriben en la base.
+- **Inyecciones:** operadores de MongoDB en cada herramienta, fechas
+  inexistentes, límites fuera de rango, contaminación de prototipos, patrones
+  de expresión regular, filtros añadidos por la dirección y mensajes JSON-RPC
+  malformados.
+- **Límites, cabeceras y fugas:** bloqueo por IP y por correo (en la base),
+  límites de registro y de canje, CORS cerrado, caché desactivada, pantalla sin
+  scripts ni incrustación, errores internos ocultos y registros sin secretos.

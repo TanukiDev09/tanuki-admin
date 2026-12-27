@@ -29,11 +29,25 @@ interface ToolDefinition {
   handler: ReadHandler;
   /** Filtros fijos que se añaden siempre (p. ej. tamaño de página). */
   fixed?: Record<string, string>;
+  /**
+   * Filtros que la ruta usa como expresión regular. Se escapan para que el
+   * texto se busque tal cual y no se pueda inyectar un patrón (ReDoS).
+   */
+  literalRegex?: string[];
+}
+
+function isRealDate(value: string): boolean {
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value
+  );
 }
 
 const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(isRealDate, 'Fecha inexistente')
   .describe('Fecha en formato AAAA-MM-DD');
 const objectId = z
   .string()
@@ -88,6 +102,7 @@ const TOOLS: ToolDefinition[] = [
     }),
     path: '/api/finance/movements',
     handler: getMovements,
+    literalRegex: ['search'],
   },
   {
     name: 'facturas',
@@ -110,6 +125,7 @@ const TOOLS: ToolDefinition[] = [
     }),
     path: '/api/invoices',
     handler: getInvoices,
+    literalRegex: ['search'],
   },
   {
     name: 'cuentas_por_cobrar_y_pagar',
@@ -175,6 +191,7 @@ const TOOLS: ToolDefinition[] = [
     }),
     path: '/api/books',
     handler: getBooks,
+    literalRegex: ['search'],
   },
 ];
 
@@ -218,27 +235,42 @@ function textResult(value: string, isError = false): ToolResult {
   };
 }
 
+export function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&');
+}
+
 function toSearchParams(
   args: Record<string, unknown>,
-  fixed: Record<string, string> = {}
+  fixed: Record<string, string> = {},
+  literalRegex: string[] = []
 ): URLSearchParams {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(args)) {
     if (value === undefined || value === null) continue;
     const values = Array.isArray(value) ? value : [value];
-    values.forEach((v) => params.append(key, String(v)));
+    values.forEach((v) => {
+      const text = String(v);
+      params.append(key, literalRegex.includes(key) ? escapeRegex(text) : text);
+    });
   }
   for (const [key, value] of Object.entries(fixed)) params.set(key, value);
   return params;
 }
 
-function describeHttpError(status: number, body: string): string {
+/**
+ * Mensaje de error para Claude. Nunca incluye el cuerpo de la respuesta
+ * interna, que puede traer detalles de la base o del servidor.
+ */
+function describeHttpError(status: number): string {
   if (status === 401)
     return 'La sesión de Claude no es válida. Vuelve a conectar.';
   if (status === 403) {
     return 'El usuario de Claude no tiene permiso de lectura en este módulo. Dáselo en Tanuki Admin > Permisos.';
   }
-  return `La consulta falló (estado ${status}). ${body.slice(0, 300)}`;
+  if (status >= 400 && status < 500) {
+    return `La consulta no es válida (estado ${status}). Revisa los filtros.`;
+  }
+  return `La consulta falló en el servidor (estado ${status}). Inténtalo de nuevo más tarde.`;
 }
 
 function truncate(value: string): string {
@@ -273,7 +305,7 @@ export async function callTool(
   }
 
   const url = new URL(tool.path, origin);
-  url.search = toSearchParams(args, tool.fixed).toString();
+  url.search = toSearchParams(args, tool.fixed, tool.literalRegex).toString();
   const token = generateInternalToken(
     { userId: principal.userId, email: principal.email, role: principal.role },
     TTL.internalTokenSeconds
@@ -285,7 +317,6 @@ export async function callTool(
 
   const response = await tool.handler(request);
   const body = await response.text();
-  if (!response.ok)
-    return textResult(describeHttpError(response.status, body), true);
+  if (!response.ok) return textResult(describeHttpError(response.status), true);
   return textResult(truncate(body));
 }

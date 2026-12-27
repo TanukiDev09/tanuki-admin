@@ -2,11 +2,21 @@
 import '../test-helpers/env';
 import { NextRequest } from 'next/server';
 import jwt from 'jsonwebtoken';
-import { hashSync } from 'bcryptjs';
 import { grants, resetDb, users } from '../test-helpers/fakeDb';
-import { sha256 } from '../crypto';
-import { resetLoginGuardForTests } from '../loginGuard';
-import { POST as registerPOST } from '@/app/api/oauth/register/route';
+import {
+  authorizeFields,
+  connect,
+  exchange,
+  form,
+  getCode,
+  listCall,
+  login,
+  mcp,
+  ORIGIN,
+  register,
+  req,
+  seedUsers,
+} from '../test-helpers/harness';
 import { POST as tokenPOST } from '@/app/api/oauth/token/route';
 import { POST as revokePOST } from '@/app/api/oauth/revoke/route';
 import {
@@ -20,6 +30,10 @@ jest.mock('@/lib/mongodb', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('@/models/OAuthGrant', () => ({
   __esModule: true,
   default: jest.requireActual('../test-helpers/fakeDb').FakeOAuthGrant,
+}));
+jest.mock('@/models/OAuthLoginFailure', () => ({
+  __esModule: true,
+  default: jest.requireActual('../test-helpers/fakeDb').FakeOAuthLoginFailure,
 }));
 jest.mock('@/models/User', () => ({
   __esModule: true,
@@ -51,162 +65,10 @@ jest.mock('@/app/api/books/route', () =>
   jest.requireActual('../test-helpers/fakeDb').okRoute()
 );
 
-const ORIGIN = 'https://tanuki.test';
-const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
-const VERIFIER = 'v'.repeat(50) + 'erificador-de-prueba';
-const CHALLENGE = sha256(VERIFIER);
-const PASSWORD = 'Clave-de-prueba-1';
-const PASSWORD_HASH = hashSync(PASSWORD, 4);
-
-let ipCounter = 0;
-/** Cada petición sale de una IP distinta para no chocar con el límite de intentos. */
-function nextIp(): string {
-  ipCounter += 1;
-  return `10.0.${Math.floor(ipCounter / 250)}.${ipCounter % 250}`;
-}
-
-function req(
-  path: string,
-  init: {
-    method?: string;
-    body?: string;
-    headers?: Record<string, string>;
-  } = {}
-): NextRequest {
-  return new NextRequest(`${ORIGIN}${path}`, {
-    method: init.method ?? 'GET',
-    body: init.body,
-    headers: { 'x-forwarded-for': nextIp(), ...(init.headers ?? {}) },
-  });
-}
-
-function form(values: Record<string, string>) {
-  return {
-    method: 'POST',
-    body: new URLSearchParams(values).toString(),
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-  };
-}
-
-function addUser(id: string, role: string, isActive = true) {
-  users.push({
-    _id: id,
-    email: `${id}@tanuki.test`,
-    name: id,
-    role,
-    isActive,
-    password: PASSWORD_HASH,
-  });
-}
-
-async function register(redirect = CALLBACK): Promise<string> {
-  const res = await registerPOST(
-    req('/api/oauth/register', {
-      method: 'POST',
-      body: JSON.stringify({
-        client_name: 'Claude',
-        redirect_uris: [redirect],
-      }),
-    })
-  );
-  expect(res.status).toBe(201);
-  return (await res.json()).client_id;
-}
-
-function authorizeFields(clientId: string, extra: Record<string, string> = {}) {
-  return {
-    response_type: 'code',
-    client_id: clientId,
-    redirect_uri: CALLBACK,
-    code_challenge: CHALLENGE,
-    code_challenge_method: 'S256',
-    state: 'estado-123',
-    resource: `${ORIGIN}/api/mcp`,
-    ...extra,
-  };
-}
-
-async function login(
-  clientId: string,
-  email: string,
-  password = PASSWORD,
-  extra: Record<string, string> = {}
-) {
-  return authorizePOST(
-    req(
-      '/oauth/authorize',
-      form({
-        ...authorizeFields(clientId, extra),
-        email,
-        password,
-        decision: 'allow',
-      })
-    )
-  );
-}
-
-async function getCode(clientId: string, email = 'lector@tanuki.test') {
-  const res = await login(clientId, email);
-  expect(res.status).toBe(303);
-  const location = new URL(res.headers.get('location') as string);
-  expect(location.origin + location.pathname).toBe(CALLBACK);
-  expect(location.searchParams.get('state')).toBe('estado-123');
-  expect(location.searchParams.get('iss')).toBe(ORIGIN);
-  return location.searchParams.get('code') as string;
-}
-
-async function exchange(clientId: string, code: string, verifier = VERIFIER) {
-  return tokenPOST(
-    req(
-      '/api/oauth/token',
-      form({
-        grant_type: 'authorization_code',
-        code,
-        client_id: clientId,
-        redirect_uri: CALLBACK,
-        code_verifier: verifier,
-      })
-    )
-  );
-}
-
-async function connect() {
-  const clientId = await register();
-  const code = await getCode(clientId);
-  const res = await exchange(clientId, code);
-  expect(res.status).toBe(200);
-  return { clientId, code, tokens: await res.json() };
-}
-
-async function mcp(
-  token: string | null,
-  body: unknown,
-  headers: Record<string, string> = {}
-) {
-  return mcpPOST(
-    req('/api/mcp', {
-      method: 'POST',
-      body: JSON.stringify(body),
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
-    })
-  );
-}
-
-const listCall = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
-
 beforeEach(() => {
   resetDb();
-  resetLoginGuardForTests();
   jest.clearAllMocks();
-  addUser('lector', 'viewer');
-  addUser('jefe', 'admin');
-  addUser('editor', 'user');
-  addUser('inactivo', 'viewer', false);
+  seedUsers();
 });
 
 describe('recorrido completo', () => {

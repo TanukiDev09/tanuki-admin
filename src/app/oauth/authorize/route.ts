@@ -18,6 +18,7 @@ import { issueAuthorizationCode } from '@/lib/mcp/grants';
 import {
   clearLoginFailures,
   isLoginBlocked,
+  maskEmail,
   recordLoginFailure,
 } from '@/lib/mcp/loginGuard';
 import {
@@ -71,10 +72,10 @@ async function passesRateLimit(
 ): Promise<boolean> {
   try {
     await ipLimiter.check(10, getClientIp(request));
-    return !isLoginBlocked(email);
   } catch {
     return false;
   }
+  return !(await isLoginBlocked(email));
 }
 
 function retry(
@@ -124,6 +125,9 @@ export async function POST(request: NextRequest) {
 
   const email = form.get('email');
   if (!(await passesRateLimit(request, email))) {
+    console.warn(
+      `[OAuth] Intentos bloqueados en «Conectar»: ${maskEmail(email)} desde ${getClientIp(request)}`
+    );
     return retry(
       params,
       redirectUri,
@@ -134,10 +138,13 @@ export async function POST(request: NextRequest) {
 
   const login = await checkConnectLogin(email, form.get('password'));
   if (!login.ok) {
-    recordLoginFailure(email);
+    await recordLoginFailure(email);
+    console.warn(
+      `[OAuth] Inicio de sesión fallido en «Conectar»: ${maskEmail(email)} desde ${getClientIp(request)}`
+    );
     return retry(params, redirectUri, login.message, 401);
   }
-  clearLoginFailures(email);
+  await clearLoginFailures(email);
 
   const code = issueAuthorizationCode({
     origin,

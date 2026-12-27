@@ -149,10 +149,14 @@ async function revokeGrant(
   filter: Record<string, unknown>,
   reason: string
 ): Promise<void> {
-  await OAuthGrant.updateOne(
+  const result = await OAuthGrant.updateOne(
     { ...filter, revokedAt: { $exists: false } },
     { $set: { revokedAt: new Date(), revokedReason: reason } }
   );
+  if (result.matchedCount > 0 && reason !== 'revoked_by_client') {
+    // Señal de seguridad para los registros del servidor (sin tokens ni datos).
+    console.warn(`[OAuth] Sesión de Claude revocada: ${reason}`);
+  }
 }
 
 export interface TokenResponse {

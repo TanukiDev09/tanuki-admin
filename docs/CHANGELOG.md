@@ -15,6 +15,11 @@ El detalle sesión por sesión de las versiones 1.0.1–1.0.4 se conserva en [`c
   - **Servidor MCP** en `/api/mcp` con ocho herramientas de consulta (resumen financiero, movimientos, facturas, cuentas por cobrar y pagar, centros de costo, inventario, regalías y libros) que reutilizan las rutas GET existentes con los permisos del usuario conectado.
   - **OAuth 2.1 propio** (registro dinámico, PKCE S256, tokens que rotan y revocación) con pantalla «Conectar» sobre el login de la app; solo acepta usuarios activos con rol `viewer`.
   - **Plugin `tanuki-finanzas`** para Claude, con el conector y una guía de consultas, publicado en el marketplace del repositorio.
+  - **Endurecimiento de seguridad**: límite de intentos por correo guardado en la base, contraseña de al menos 12 caracteres para el usuario de Claude, búsquedas escapadas contra inyección de expresiones regulares, errores internos ocultos, avisos de seguridad en los registros y 145 pruebas de ataque.
+
+### 🔒 Seguridad
+
+- **Dependencias**: `npm audit fix` sin cambios de versión mayor. Next.js 16.2.10 → 16.5.3, Mongoose 9.7.4 → 9.13.6, MongoDB 7.2.0 → 7.9.1, zod 4.3.5 → 4.6.7 y undici 6.27.0 → 6.29.2, entre otras; quedan resueltas las vulnerabilidades críticas y altas de las dependencias de producción.
 
 ## [1.1.0] - 2026-11-10
 

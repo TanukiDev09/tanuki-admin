@@ -8,10 +8,12 @@ type Doc = Record<string, unknown>;
 
 export const grants: Doc[] = [];
 export const users: Doc[] = [];
+export const loginFailures: Doc[] = [];
 
 export function resetDb(): void {
   grants.length = 0;
   users.length = 0;
+  loginFailures.length = 0;
 }
 
 function matches(doc: Doc, filter: Doc): boolean {
@@ -19,6 +21,9 @@ function matches(doc: Doc, filter: Doc): boolean {
     if (cond && typeof cond === 'object' && '$exists' in (cond as Doc)) {
       const exists = doc[key] !== undefined && doc[key] !== null;
       return exists === (cond as { $exists: boolean }).$exists;
+    }
+    if (cond && typeof cond === 'object' && '$gt' in (cond as Doc)) {
+      return (doc[key] as Date) > (cond as { $gt: Date }).$gt;
     }
     return doc[key] === cond;
   });
@@ -51,6 +56,20 @@ export const FakeOAuthGrant = {
     if (!found) return null;
     Object.assign(found, update.$set);
     return { ...found };
+  },
+};
+
+export const FakeOAuthLoginFailure = {
+  async create(doc: Doc) {
+    loginFailures.push({ createdAt: new Date(), ...doc });
+  },
+  async countDocuments(filter: Doc) {
+    return loginFailures.filter((d) => matches(d, filter)).length;
+  },
+  async deleteMany(filter: Doc) {
+    for (let i = loginFailures.length - 1; i >= 0; i -= 1) {
+      if (matches(loginFailures[i], filter)) loginFailures.splice(i, 1);
+    }
   },
 };
 
