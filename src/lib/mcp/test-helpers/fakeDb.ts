@@ -29,6 +29,7 @@ function duplicateKey(): Error {
 }
 
 export const FakeOAuthGrant = {
+  async init() {},
   async create(doc: Doc) {
     if (grants.some((g) => g.familyId === doc.familyId)) throw duplicateKey();
     if (grants.some((g) => g.codeJti === doc.codeJti)) throw duplicateKey();

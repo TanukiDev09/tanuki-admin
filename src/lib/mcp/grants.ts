@@ -224,6 +224,14 @@ export async function exchangeAuthorizationCode(
   const user = await loadConnectableUser(payload.sub);
   if (!user) throw invalidGrant();
 
+  // Espera a que existan los índices (el único de codeJti es el que impide
+  // canjear dos veces el mismo código) antes de escribir.
+  await OAuthGrant.init();
+  if (await OAuthGrant.findOne({ codeJti: payload.jti })) {
+    await revokeGrant({ codeJti: payload.jti }, 'code_reuse');
+    throw invalidGrant();
+  }
+
   const familyId = randomToken(16);
   const refreshSecret = randomToken(32);
   try {
