@@ -1,0 +1,10 @@
+{
+  "name": "tanuki-finanzas",
+  "version": "1.0.0",
+  "description": "Consulta de solo lectura a Tanuki Admin (finanzas, facturas, cuentas por cobrar y pagar, centros de costo, inventario y regalías de Tanuki Libros), disponible las 24 horas desde la versión web.",
+  "author": {
+    "name": "Tanuki Libros"
+  },
+  "homepage": "https://github.com/TanukiDev09/tanuki-admin",
+  "keywords": ["finanzas", "editorial", "tanuki"]
+}

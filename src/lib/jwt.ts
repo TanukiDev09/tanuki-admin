@@ -74,3 +74,20 @@ export function extractTokenFromHeader(
   }
   return authHeader.substring(7);
 }
+
+/**
+ * Token de sesión de vida corta que el conector MCP usa en el servidor para
+ * llamar a las rutas GET de la app como el usuario conectado. Nunca sale del
+ * servidor.
+ */
+export function generateInternalToken(
+  user: Pick<JWTPayload, 'userId' | 'email' | 'role'>,
+  expiresInSeconds: number
+): string {
+  const payload: JWTPayload = {
+    userId: user.userId,
+    email: user.email,
+    role: user.role,
+  };
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: expiresInSeconds });
+}

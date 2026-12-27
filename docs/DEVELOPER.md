@@ -15,6 +15,8 @@ Bienvenido a la documentación completa del proyecto Tanuki Admin. Esta guía te
 
 - [**Guía de Integración de Permisos API**](./api/permissions-integration.md)
   Cómo implementar y verificar permisos en las rutas API.
+- [**Conector de Claude (MCP de solo lectura)**](./api/mcp-connector.md)
+  Servidor MCP, OAuth y plugin para que Claude consulte la base desde la web.
 
 ### 🧾 Gestión Documental y DIAN
 

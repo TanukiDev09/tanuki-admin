@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 El detalle sesión por sesión de las versiones 1.0.1–1.0.4 se conserva en [`changelog-archive/`](../changelog-archive/).
 
+## [Unreleased]
+
+### ✨ Nuevas Características
+
+- **Conector de Claude de solo lectura** ([guía](./api/mcp-connector.md)):
+  - **Servidor MCP** en `/api/mcp` con ocho herramientas de consulta (resumen financiero, movimientos, facturas, cuentas por cobrar y pagar, centros de costo, inventario, regalías y libros) que reutilizan las rutas GET existentes con los permisos del usuario conectado.
+  - **OAuth 2.1 propio** (registro dinámico, PKCE S256, tokens que rotan y revocación) con pantalla «Conectar» sobre el login de la app; solo acepta usuarios activos con rol `viewer`.
+  - **Plugin `tanuki-finanzas`** para Claude, con el conector y una guía de consultas, publicado en el marketplace del repositorio.
+
 ## [1.1.0] - 2026-11-10
 
 ### ✨ Nuevas Características (1.1.0)
